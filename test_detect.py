@@ -19,6 +19,25 @@ class FeedTests(unittest.TestCase):
         self.assertEqual(len(rows), 3)
         self.assertTrue(all(r["status"] == "missing" for r in rows))
 
+    def test_late_delivery_updates_only_the_missing_store(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp) / "data"
+            shutil.copytree(HERE / "data", root)
+            before = {row["store_id"]: row for row in report(root, DAY)}
+            self.assertEqual(before["S02"]["status"], "missing")
+
+            late = root / "inbox" / DAY / "late.csv"
+            late.write_text("business_date,store_id,sku,units\n"
+                            f"{DAY},S02,SKU-A,7\n", encoding="utf-8")
+            after = {row["store_id"]: row for row in report(root, DAY)}
+
+            self.assertEqual(after.pop("S02"), {
+                "business_date": DAY, "store_id": "S02", "status": "received",
+                "units": 7, "files": ["late.csv"],
+            })
+            before.pop("S02")
+            self.assertEqual(after, before)
+
     def test_conflicting_snapshot_with_same_total(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp) / "data"
